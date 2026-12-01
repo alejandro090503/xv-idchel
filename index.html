@@ -2247,6 +2247,18 @@ section.has-sec-waves{padding-top:84px;padding-bottom:86px}
 .idr-feedback.is-err{color:#8A2E1F}
 .idr-confetti{position:fixed;top:-14px;z-index:10040;display:block;width:8px;height:12px;border-radius:2px;pointer-events:none}
 @media (prefers-reduced-motion:reduce){.idr-opt{transition:none}}
+/* X pases con contador (30 nov 2026) */
+.idr-para{margin:24px 0 0;font-family:'Cinzel',serif;font-weight:600;font-size:13px;letter-spacing:.2em;text-transform:uppercase;color:#8A4F3A}
+#idc-rsvp .idr-para:not([hidden]) + .idr-name{margin-top:6px}
+#idc-rsvp .idr-name{font-size:clamp(32px,9vw,42px);color:#7E3F4B;text-shadow:0 0 18px rgba(247,231,206,.95),0 0 34px rgba(183,110,121,.35)}
+.idr-cont{margin-top:16px;padding:14px 14px 16px;border:1.5px solid rgba(183,110,121,.55);border-radius:14px;background:#FFFDF8}
+.idr-cont-txt{margin:0 0 12px;font-family:'Cormorant Garamond',serif;font-weight:600;font-size:18px;line-height:1.4;color:#1A1418}
+.idr-cont-ctl{display:flex;align-items:center;justify-content:center;gap:22px}
+.idr-cbtn{width:48px;height:48px;border:1.5px solid #7E3F4B;border-radius:50%;background:transparent;color:#7E3F4B;font-family:'Playfair Display',serif;font-size:26px;line-height:1;cursor:pointer;touch-action:manipulation}
+.idr-cbtn:disabled{opacity:.35;cursor:not-allowed}
+.idr-cbtn:focus-visible{outline:2px solid #4A7BB7;outline-offset:3px}
+.idr-cont-n{min-width:44px;font-family:'Playfair Display',serif;font-size:38px;line-height:1;color:#7E3F4B;font-variant-numeric:lining-nums tabular-nums}
+.idr-input.is-empty{border-color:#8A2E1F;box-shadow:0 0 0 3px rgba(138,46,31,.15)}
 
 /* ═══════════ IDCHEL · PÁGINA CONTINUA Y EFECTOS ═══════════ */
 html{background:#FBF4E8!important;scroll-behavior:auto!important}
@@ -3112,6 +3124,7 @@ button{font-family:'Cormorant Garamond',serif}
   <h2 class="idr-title" id="idrTitle">Confirma tu asistencia</h2>
   <div class="idr-rule" aria-hidden="true"><span></span><i></i><span></span></div>
 
+  <p class="idr-para" id="idrPara" hidden>Esta invitación es para</p>
   <p class="idr-name" id="idrName" hidden></p>
   <p class="idr-note" id="idrNote"></p>
 
@@ -3125,6 +3138,14 @@ button{font-family:'Cormorant Garamond',serif}
     <div class="idr-toggle" role="group" aria-label="¿Asistirás?">
       <button class="idr-opt" id="idrYes" type="button" aria-pressed="false">Sí, asistiré</button>
       <button class="idr-opt" id="idrNo" type="button" aria-pressed="false">No podré asistir</button>
+    </div>
+    <div class="idr-cont" id="idrCont" hidden>
+      <p class="idr-cont-txt" id="idrContTxt"></p>
+      <div class="idr-cont-ctl">
+        <button class="idr-cbtn" id="idrMenos" type="button" aria-label="Quitar un pase">&minus;</button>
+        <span class="idr-cont-n" id="idrContN" aria-live="polite">1</span>
+        <button class="idr-cbtn" id="idrMas" type="button" aria-label="Agregar un pase">+</button>
+      </div>
     </div>
     <div class="idr-fields" id="idrFields" hidden></div>
     <button class="idr-send" id="idrSend" type="button">Confirmar asistencia</button>
@@ -4291,17 +4312,18 @@ window.IDCHEL_FOTOS = []; /* PENDIENTE: fotos de la festejada */
     function $(id){ return document.getElementById(id); }
     var nameEl = $('idrName'), note = $('idrNote'), pasesEl = $('idrPases'), menoresEl = $('idrMenores'), menoresBox = $('idrMenoresBox'),
         tray = $('idrTray'), yes = $('idrYes'), no = $('idrNo'), fields = $('idrFields'), send = $('idrSend'),
-        thanks = $('idrThanks'), tTitle = $('idrThanksTitle'), tText = $('idrThanksText'), edit = $('idrEdit'), fb = $('idrFeedback');
+        thanks = $('idrThanks'), tTitle = $('idrThanksTitle'), tText = $('idrThanksText'), edit = $('idrEdit'), fb = $('idrFeedback'),
+        cont = $('idrCont'), contTxt = $('idrContTxt'), contN = $('idrContN'), menos = $('idrMenos'), mas = $('idrMas'), paraEl = $('idrPara');
 
     var qs = new URLSearchParams(location.search), dec = qs.get('i') ? token(qs.get('i')) : null;
     var para = dec && dec.para ? dec.para : (qs.get('para') || '').trim();
     var pases = entero(dec && dec.para ? dec.pases : qs.get('pases'), 1, 20, 1);
     var menores = entero(dec && dec.para ? dec.menores : qs.get('menores'), 0, 20, 0);
-    var estado = null, nombresGuardados = [], listo = false, bloqueado = false, enviando = false;
+    var estado = null, nombresGuardados = [], listo = false, bloqueado = false, enviando = false, desconocido = false, usar = 1;
     var rm = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
     function total(){ return pases + menores; }
-    function cerrado(){ return bloqueado || Date.now() > LIMITE; }
+    function cerrado(){ return bloqueado || desconocido || Date.now() > LIMITE; }
     function aviso(t, err){ fb.textContent = t; fb.classList.toggle('is-err', !!err); }
     function cupos(){
       pasesEl.textContent = pases;
@@ -4314,19 +4336,31 @@ window.IDCHEL_FOTOS = []; /* PENDIENTE: fotos de la festejada */
       yes.disabled = no.disabled = c || !listo;
       send.disabled = c || !listo || enviando;
       edit.disabled = c;
-      if (c) send.textContent = 'Confirmaciones cerradas';
+      menos.disabled = c || usar <= 1;
+      mas.disabled = c || usar >= total();
+      if (c) send.textContent = desconocido ? 'Confirmar asistencia' : 'Confirmaciones cerradas';
+    }
+    function contador(){
+      usar = Math.max(1, Math.min(total(), usar));
+      contN.textContent = usar;
+      contTxt.textContent = total() === 1 ? 'Tienes 1 pase reservado.'
+        : 'Tienes ' + total() + ' pases reservados. Aumenta el número de pases que vayas a ocupar.';
+      cont.querySelector('.idr-cont-ctl').hidden = total() === 1;
+      controles();
     }
     function leerCampos(){
       return Array.prototype.map.call(fields.querySelectorAll('input'), function(i){ return i.value.trim(); });
     }
     function campos(){
+      var escritos = fields.querySelectorAll('input').length ? leerCampos() : nombresGuardados;
       fields.textContent = '';
-      for (var i = 0; i < total(); i++){
+      for (var i = 0; i < usar; i++){
         var inp = document.createElement('input');
         inp.type = 'text'; inp.className = 'idr-input'; inp.autocomplete = 'name'; inp.maxLength = 90;
         inp.placeholder = 'Nombre completo del invitado ' + (i + 1);
         inp.setAttribute('aria-label', 'Nombre completo del invitado ' + (i + 1));
-        if (nombresGuardados[i]) inp.value = nombresGuardados[i];
+        if (escritos[i]) inp.value = escritos[i];
+        inp.addEventListener('input', function(){ this.classList.remove('is-empty'); });
         fields.appendChild(inp);
       }
     }
@@ -4338,8 +4372,11 @@ window.IDCHEL_FOTOS = []; /* PENDIENTE: fotos de la festejada */
       estado = v;
       yes.classList.toggle('is-on', v === 'confirmado'); yes.setAttribute('aria-pressed', v === 'confirmado');
       no.classList.toggle('is-on', v === 'declino'); no.setAttribute('aria-pressed', v === 'declino');
-      if (v === 'confirmado'){ campos(); fields.hidden = false; }
-      else { fields.textContent = ''; fields.hidden = true; }
+      if (v === 'confirmado'){
+        if (nombresGuardados.length) usar = nombresGuardados.length;
+        contador(); cont.hidden = false; fields.textContent = ''; campos(); fields.hidden = false;
+      }
+      else { fields.textContent = ''; fields.hidden = true; cont.hidden = true; }
       if (!cerrado()) send.textContent = v === 'declino' ? 'Enviar respuesta' : 'Confirmar asistencia';
     }
     function gracias(est, nombres, enfocar){
@@ -4372,6 +4409,14 @@ window.IDCHEL_FOTOS = []; /* PENDIENTE: fotos de la festejada */
       })(i);
     }
 
+    function cambiar(d){
+      if (cerrado() || estado !== 'confirmado') return;
+      var antes = usar; usar += d; contador();
+      if (usar !== antes){ campos(); aviso(''); }
+      if (d > 0 && usar !== antes){ var ins = fields.querySelectorAll('input'); ins[ins.length - 1].focus({ preventScroll: true }); }
+    }
+    menos.addEventListener('click', function(){ cambiar(-1); });
+    mas.addEventListener('click', function(){ cambiar(1); });
     yes.addEventListener('click', function(){ if (!cerrado() && listo){ elegir('confirmado'); aviso(''); } });
     no.addEventListener('click', function(){ if (!cerrado() && listo){ elegir('declino'); aviso(''); } });
     edit.addEventListener('click', function(){
@@ -4382,11 +4427,22 @@ window.IDCHEL_FOTOS = []; /* PENDIENTE: fotos de la festejada */
     });
     send.addEventListener('click', function(){
       if (enviando) return;
+      if (desconocido){ aviso('No encontramos esta invitación. Abre el enlace personal que te enviaron.', true); return; }
       if (cerrado()){ controles(); aviso('La fecha límite para confirmar ya pasó.', true); return; }
       if (!para){ aviso('Abre tu enlace personal de invitación para confirmar.', true); return; }
       if (!estado){ aviso('Elige si asistirás o no.', true); return; }
       var nombres = estado === 'confirmado' ? leerCampos().filter(Boolean) : [];
-      if (estado === 'confirmado' && !nombres.length){ aviso('Escribe al menos un nombre.', true); return; }
+      if (estado === 'confirmado'){
+        var ins = fields.querySelectorAll('input'), vacios = 0;
+        Array.prototype.forEach.call(ins, function(i){ var v = !i.value.trim(); i.classList.toggle('is-empty', v); if (v) vacios++; });
+        if (vacios){
+          aviso(usar === 1 ? 'Escribe tu nombre completo para confirmar.'
+            : 'Elegiste ' + usar + ' pases pero escribiste ' + nombres.length + (nombres.length === 1 ? ' nombre' : ' nombres') +
+              '. Escribe ' + (vacios === 1 ? 'el nombre que falta' : 'los ' + vacios + ' nombres que faltan') + ' o baja el contador a los pases que vas a usar.', true);
+          var p = fields.querySelector('.is-empty'); if (p) p.focus({ preventScroll: false });
+          return;
+        }
+      }
       var estadoEnviado = estado;
       enviando = true; controles(); aviso('Enviando…');
       fetch(API, {
@@ -4406,6 +4462,7 @@ window.IDCHEL_FOTOS = []; /* PENDIENTE: fotos de la festejada */
         if (!res.ok || res.d.ok === false){
           if (res.d.error === 'respuestas_cerradas'){ bloqueado = true; aviso('Las respuestas de esta invitación ya están cerradas.', true); }
           else if (res.d.error === 'invitacion_borrada'){ aviso('Esta invitación ya no está activa. Contacta a quien te la envió.', true); }
+          else if (res.d.error === 'no_match'){ desconocido = true; aviso('No encontramos esta invitación. Abre el enlace personal que te enviaron.', true); }
           else aviso('No pudimos registrar tu respuesta. Intenta de nuevo.', true);
           controles();
           return;
@@ -4420,13 +4477,13 @@ window.IDCHEL_FOTOS = []; /* PENDIENTE: fotos de la festejada */
       });
     });
 
-    if (para){ nameEl.textContent = para; nameEl.hidden = false; }
+    if (para){ nameEl.textContent = para; nameEl.hidden = false; paraEl.hidden = false; }
     cupos();
     if (cerrado()) aviso('La fecha límite para confirmar ya pasó.', true);
 
     function preparado(){ listo = true; controles(); }
     controles();
-    if (!para){ preparado(); return; }
+    if (!para){ desconocido = true; preparado(); aviso('Abre tu enlace personal de invitación para confirmar.', true); return; }
 
     /* Precarga con guarda: no se puede responder hasta saber qué hay guardado. */
     var guarda = setTimeout(preparado, 6000);
@@ -4434,7 +4491,10 @@ window.IDCHEL_FOTOS = []; /* PENDIENTE: fotos de la festejada */
       .then(function(r){ return r.json(); })
       .then(function(d){
         var inv = d && d.invitado;
-        if (!inv) return;
+        if (!inv){
+          if (d && typeof d === 'object' && !d.error){ desconocido = true; aviso('No encontramos esta invitación. Abre el enlace personal que te enviaron.', true); }
+          return;
+        }
         if (inv.pases){
           pases = entero(inv.pases, 1, 20, pases);
           menores = entero(inv.pases_menores, 0, 20, 0);
